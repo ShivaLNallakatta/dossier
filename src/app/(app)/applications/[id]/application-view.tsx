@@ -716,6 +716,15 @@ export function ApplicationView({
               </Link>
             )}
             <StatusControl id={application.id} status={application.status} interviewAt={application.nextInterviewAt} timeZone={timeZone} />
+            {resume && tab !== "letter" && (
+              <DownloadPdfButton
+                variant="secondary"
+                href={`/api/pdf?doc=resume&application=${application.id}&format=docx`}
+                progress="Making your tailored resume as a Word document…"
+              >
+                Download Word
+              </DownloadPdfButton>
+            )}
             {(resume || letter) && (
               // The document on screen; from the Job posting tab, the resume (E8-8).
               <DownloadPdfButton

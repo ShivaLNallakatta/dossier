@@ -2,6 +2,7 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 
+import { DOCX_TYPE } from "@/lib/docx/resume-docx";
 import { contentDisposition } from "@/lib/file-name";
 
 // Rendered PDFs waiting to be downloaded. The download button has the server
@@ -41,11 +42,11 @@ export function heldPdf(id: string, now = Date.now()): { pdf: Uint8Array; fileNa
   return file ? { pdf: file.pdf, fileName: file.fileName } : null;
 }
 
-/** A PDF as a download named `fileName`. */
+/** A PDF, or a Word file when `fileName` ends in .docx, as a download named `fileName`. */
 export function pdfDownload(pdf: Uint8Array, fileName: string): Response {
   return new Response(Buffer.from(pdf), {
     headers: {
-      "content-type": "application/pdf",
+      "content-type": /\.docx$/i.test(fileName) ? DOCX_TYPE : "application/pdf",
       "content-disposition": contentDisposition(fileName),
     },
   });

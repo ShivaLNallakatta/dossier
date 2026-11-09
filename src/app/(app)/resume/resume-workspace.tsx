@@ -166,6 +166,9 @@ export function ResumeWorkspace({ profile, themes: initialThemes, usage, baseThe
             <Link href="/profile" className={buttonClassName("secondary")}>
               Edit profile
             </Link>
+            <DownloadPdfButton href="/api/pdf?doc=base&format=docx" variant="secondary" progress="Making your resume as a Word document…">
+              Download Word
+            </DownloadPdfButton>
             <DownloadPdfButton href="/api/pdf?doc=base">Download PDF</DownloadPdfButton>
           </>
         }

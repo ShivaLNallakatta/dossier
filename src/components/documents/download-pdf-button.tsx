@@ -82,7 +82,7 @@ export function DownloadPdfButton({
       }}
       className={buttonClassName(variant, size, variant === "primary" ? "hover:text-on-primary" : undefined)}
     >
-      {busy ? "Rendering…" : children}
+      {busy ? (href.includes("format=docx") ? "Making…" : "Rendering…") : children}
     </a>
   );
 }

@@ -1,11 +1,16 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { DocumentKind } from "@/generated/prisma/enums";
+import { loadDocuments } from "@/lib/application-documents";
+import { documentLabels } from "@/lib/document-labels";
+import { resumeDocx } from "@/lib/docx/resume-docx";
 import { resolveFileName } from "@/lib/file-name";
 import { holdPdf, pdfDownload } from "@/lib/pdf/downloads";
 import { renderPdf } from "@/lib/pdf/render";
 import { prisma } from "@/lib/prisma";
-import { loadProfileName } from "@/lib/profile-data";
+import { documentTitle } from "@/lib/pdf/document-title";
+import { loadProfile, loadProfileName } from "@/lib/profile-data";
+import { resumeContent } from "@/lib/resume-content";
 import { loadSettings } from "@/lib/settings-data";
 import { route } from "@/lib/route";
 
@@ -21,7 +26,8 @@ const notFound = (error: string) => NextResponse.json({ error }, { status: 404 }
  * Downloads a document as a PDF (RES-5, APP-12): `?doc=base` for the base
  * resume, `?doc=resume&application={id}` or `?doc=letter&application={id}`
  * for an application's tailored resume or cover letter. The file is named
- * with Settings → PDF file name (SET-8).
+ * with Settings → PDF file name (SET-8). Add `&format=docx` for a resume as
+ * a Word document instead, the same content in one editable column.
  */
 export const GET = route(async (request) => {
   const rendered = await renderRequested(request);
@@ -43,8 +49,22 @@ export const POST = route(async (request) => {
 async function renderRequested(request: NextRequest): Promise<{ pdf: Uint8Array; fileName: string } | Response> {
   const params = request.nextUrl.searchParams;
   const doc = params.get("doc");
+  const word = params.get("format") === "docx";
   const [name, settings] = await Promise.all([loadProfileName(), loadSettings()]);
   const date = new Date();
+  const asWord = (fileName: string) => fileName.replace(/\.pdf$/i, ".docx");
+
+  if (word && doc === "letter") return notFound("Word downloads are for resumes. Download the cover letter as a PDF.");
+
+  if (doc === "base" && word) {
+    const profile = await loadProfile();
+    const labels = documentLabels(settings.resumeLanguage);
+    const content = resumeContent(profile, { includeReferences: settings.includeRefs, roleSkills: settings.roleSkills }, labels);
+    return {
+      pdf: resumeDocx(content, labels, settings.paper, documentTitle(name, "resume")),
+      fileName: asWord(resolveFileName(settings.fileNamePattern, { name, doc: DocumentKind.RESUME, date })),
+    };
+  }
 
   if (doc === "base") {
     return {
@@ -66,8 +86,14 @@ async function renderRequested(request: NextRequest): Promise<{ pdf: Uint8Array;
     return notFound(doc === "resume" ? "This application has no tailored resume." : "This application has no cover letter.");
   }
 
-  return {
-    pdf: await renderPdf(`/print/${doc}/${id}`),
-    fileName: resolveFileName(settings.fileNamePattern, { name, company: application.company, role: application.role, doc: TAILORED[doc], date }),
-  };
+  const fileName = resolveFileName(settings.fileNamePattern, { name, company: application.company, role: application.role, doc: TAILORED[doc], date });
+  if (word) {
+    const { profile, resume, includeReferences, roleSkills, application: loaded } = await loadDocuments(id);
+    if (!resume) return notFound("This application has no tailored resume.");
+    const labels = documentLabels(loaded.language);
+    const content = resumeContent(profile, { units: resume.units, includeReferences, roleSkills, showPhoto: false }, labels);
+    return { pdf: resumeDocx(content, labels, settings.paper, documentTitle(name, "resume")), fileName: asWord(fileName) };
+  }
+
+  return { pdf: await renderPdf(`/print/${doc}/${id}`), fileName };
 }
